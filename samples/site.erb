@@ -1,15 +1,20 @@
-
-    
-
+<% if @redirects %>
+    <% @redirects.each do |target, origins| %>
+        server {
+            server_name<% origins.each do |origin| %> <%= origin %> www.<%= origin %><% end %>;
+            return 301 $scheme://<%= target %>$request_uri;
+        }
+    <% end %>
+<% else %>
     server {
-        listen 443;
-        server_name www.americanprogress.org cf.americanprogress.org;
+        listen <% if @ssl == 'force' %>443<% else %>80<% end %>;
+        server_name <% if @www %>www.<% end %><%= @title %> cf.<%= @title %>;
         try_files $uri $uri/ /index.php?$args;
-        root /var/www/ap;
+        root <%= @siteRoot %>;
         set $nocache 0;
 
-        error_log /var/log/nginx/rur-americanprogress.org-error.log;
-        access_log /var/log/nginx/rur-americanprogress.org-access.log standard buffer=32k flush=5m;
+        error_log /var/log/nginx/<%= @hostname %>-<%= @title %>-error.log<% if @env != "production" %> notice<% end %>;
+        access_log /var/log/nginx/<%= @hostname %>-<%= @title %>-access.log standard buffer=32k flush=5m;
 
         location ~ (?:/\.) { deny all; }
         location /autodiscover { deny all; }
@@ -28,26 +33,14 @@
             include /etc/nginx/conf.d/cache-86400.conf;
         }
 
-        location ~* /elqnow/ {
-            include /etc/nginx/conf.d/cache-86400.conf;
-        }
-
-#        location ~* /feed/ {
-#            location ~* (?:\.php$) {
-#                include /etc/nginx/fastcgi_params;
-#            }
-#
-#             include /etc/nginx/conf.d/cache-300.conf;
-#        }
-
-        
+        <% if @framework == 'wordpress' %>
             if ($http_cookie ~* "wordpress_logged_in") {
                 set $nocache 1;
             }
-            
-            
+                
+            <% if !@xmlrpc %>
                 location ~* (?:/xml-?rpc(\.php)?/?) { deny all; }
-            
+            <% end %>
 
             rewrite ^/wp-admin$ $scheme://$server_name$request_uri/ permanent;
             location ~* (?:^/wp-(admin/|(login|includes/js/tinymce/wp-tinymce)\.php)) {
@@ -66,7 +59,7 @@
                 include /etc/nginx/conf.d/cache-86400.conf;
             }
 
-            location ~* (?:^/(wp-includes|wp-content)/) {
+            location ~* (?:^/(wp-includes|<%= @wpTablePrefix %>-content)/) {
                 include /etc/nginx/conf.d/cache-3600.conf;
 
                 location ~ (?:/\.) { deny all; }
@@ -79,43 +72,46 @@
 
                 location ~* (?:\.(eot|ttf|woff|otf)$) {
                     include /etc/nginx/conf.d/cache-31536000.conf;
-                    add_header Access-Control-Allow-Origin *;
                 }
 
-                location ~* (?:/wp-content/uploads/) {
-                    
-                        return 301 https://cdn.americanprogress.org$request_uri;
-                    
+                location ~* (?:/<%= @wpTablePrefix %>-content/uploads/) {
+                    <% if @cdn %>
+                        return 301 <% if @ssl == 'force' %>https<% else %>$scheme<% end %>://<%= @cdn %>$request_uri;
+                    <% else %>
+                        location ~ (?:/\.) { deny all; }
+                        location ~* (?:\.php/?$) { deny all; }
+                        location ~* (?:\.(zip|tgz|xz|gz|rar|bz2|exe|tar|7z)$) { deny all; }
+                        location ~* (?:\.(svgz?|jpe?g|gifv?|png|ico|bmp|ogg|ogv|mp3|mp4|midi?|wav|pdf|xlsx?|docx?|pptx?|rtf|js|s?css|rss|atom)$) {
+                            include /etc/nginx/conf.d/cache-86400.conf;
+                        }
+
+                        location ~* (?:\.(eot|ttf|woff|otf)$) {
+                            include /etc/nginx/conf.d/cache-31536000.conf;
+                            add_header Access-Control-Allow-Origin *;
+                        }
+                    <% end %>
                 }
             }
+        <% end %>
         
-
-        
-            include /etc/nginx/conf.d/americanprogress.org-extra.conf;
-        
+        <% if @extraConf %>
+            include /etc/nginx/conf.d/<%= @title %>-extra.conf;
+        <% end %>
 
         location ~* (?:\.php$) {
             include /etc/nginx/fastcgi_params;
 
             if ($nocache = 0) {
-                expires 60;
-                add_header Cache-Control "public, must-revalidate, proxy-revalidate, s-max-age=60";
-                add_header Strict-Transport-Security "max-age=0";
-                add_header X-XSS-Protection "1; mode=block";
-                add_header X-Content-Type-Options nosniff;
+                include /etc/nginx/conf.d/cache-60.conf;
             }
 
             if ($nocache = 1) {
-                expires 0;
-                add_header Cache-Control "public, must-revalidate, proxy-revalidate, s-max-age=0";
-                add_header Strict-Transport-Security "max-age=0";
-                add_header X-XSS-Protection "1; mode=block";
-                add_header X-Content-Type-Options nosniff;
+                include /etc/nginx/conf.d/cache-0.conf;
             }
         }
 
         location ~* (?:\.(svgz?|jpe?g|gifv?|png|ico|bmp|ogg|ogv|mp3|mp4|midi?|wav|pdf|xlsx?|docx?|pptx?|rtf|js|s?css|rss|atom)$) {
-            include /etc/nginx/conf.d/cache-3600.conf;
+            include /etc/nginx/conf.d/cache-360.conf;
         }
 
         location ~* (?:\.(eot|ttf|woff|otf)$) {
@@ -126,12 +122,9 @@
         location ~* (?:^/(status|ping)$) {
             allow 127.0.0.1/32;
             allow 172.16.0.0/12;
-            allow 208.87.104.0/24;
-            allow 208.87.107.0/24;
             deny all;
 
             include /etc/nginx/fastcgi_params;
-
             include /etc/nginx/conf.d/cache-0.conf;
         }
 
@@ -139,35 +132,35 @@
             stub_status on;
 
             allow 127.0.0.1/32;
-            allow 172.30.0.0/16;
-            allow 172.31.0.0/16;
-            allow 208.87.104.0/24;
-            allow 208.87.107.0/24;
+            allow 172.16.0.0/12;
             deny all;
 
             include /etc/nginx/conf.d/cache-0.conf;
         }
     }
 
-    
-
     server {
-        listen 443;
-        server_name americanprogress.org;
-        return 301 $scheme://www.americanprogress.org$request_uri;
+        listen <% if @ssl == 'force' %>443<% else %>80<% end %>;
+        server_name <% !@www %>www.<% end %><%= @title %>;
+        return 301 $scheme://<% if @www %>www.<% end %><%= @title %>$request_uri;
     }
 
     server {
-        listen 80;
-        server_name www.americanprogress.org americanprogress.org;
-        return 301 https://www.americanprogress.org$request_uri;
+        listen <% if @ssl == 'force' %>80<% else %>443<% end %>;
+        server_name www.<%= @title %> <%= @title %>;
+        return 301 http<% if @ssl == 'force' %>s<% end %>://<% if @www %>www.<% end %><%= @title %>$request_uri;
     }
 
     server {
-        listen 80;
-        server_name cf.americanprogress.org;
-        return 301 https://cf.americanprogress.org$request_uri;
+        listen <% if @ssl == 'force' %>80<% else %>443<% end %>;
+        server_name cf.<%= @title %>;
+        return 301 http<% if @ssl == 'force' %>s<% end %>://cf.<%= @title %>$request_uri;
     }
 
-    
-
+    <% if @shortUrl %>
+        server {
+            server_name <%= @shortUrl %>;
+            return 301 http<% if @ssl == 'force' %>s<% end %>://<%= @shortUrlTarget %>$request_uri;
+        }
+    <% end %>
+<% end %>

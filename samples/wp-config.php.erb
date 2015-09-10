@@ -1,0 +1,80 @@
+<?php
+
+$wordpress_url = 'http<% if @ssl == 'force' %>s<% end %>://<% if @www %>www.<% end %><%= @title %>';
+$table_prefix = '<%= @wpTablePrefix %>_';
+
+define( 'WP_HOME',                  $wordpress_url );
+define( 'WP_SITEURL',               $wordpress_url );
+define( 'WP_CONTENT_DIR',           dirname(__FILE__) . '/content' );
+define( 'WP_CONTENT_URL',           $wordpress_url . '/content' );
+
+define( 'DB_NAME',                  '<%= @mysqlDb %>' );
+define( 'DB_USER',                  '<%= @mysqlUser %>' );
+define( 'DB_PASSWORD',              '<%= @mysqlPassword %>' );
+define( 'DB_HOST',                  '<%= @mysqlHost %>' );
+
+define( 'DB_CHARSET',               'utf8' );
+define( 'DB_COLLATE',               '' );
+
+define( 'DISALLOW_FILE_EDIT',       true );
+define( 'AUTOMATIC_UPDATER_DISABLED', true );
+
+<% if @awskey %>
+define( 'AWS_ACCESS_KEY_ID',        '<%= @awskey %>' );
+define( 'AWS_SECRET_ACCESS_KEY',    '<%= @awssecret %>' );
+<% end %>
+
+<% if @ssl == 'force' %>
+define( 'FORCE_SSL_ADMIN',          true );
+define( 'FORCE_SSL_LOGIN',          true );
+if ($_SERVER['HTTP_X_FORWARDED_PROTO'] == 'https') {
+    $SERVER['HTTPS'] = 'on';
+}
+<% end %>
+
+include 'wp-salt.php';
+
+<% if @multisite %>
+    define( 'WP_ALLOW_MULTISITE',       true );
+    define( 'MULTISITE',                true );
+    define( 'SUBDOMAIN_INSTALL',        true );
+    define( 'SUNRISE',                  'on' );
+    define( 'DOMAIN_CURRENT_SITE',      '<%= @title %>' );
+    define( 'PATH_CURRENT_SITE',        '/' );
+    define( 'SITE_ID_CURRENT_SITE',     1 );
+    define( 'BLOG_ID_CURRENT_SITE',     1 );
+    define( 'UPLOADBLOGSDIR',           'content' );
+    define( 'UPLOADS',                  UPLOADBLOGSDIR . '/uploads' );
+<% end %>
+
+<% if @redis %>
+    define( 'WP_REDIS_CLIENT',          'pecl' );
+    define( 'WP_REDIS_HOST',            '<%= @redis %>' );
+    define( 'WP_REDIS_PORT',            6379 );
+    define( 'WP_REDIS_DATABASE',        <%= @redisDb %> );
+    define( 'WP_CACHE',                 true );
+<% else %>
+    define( 'WP_CACHE',                 false );
+<% end %>
+
+<% if @env == 'production' %>
+    define( 'WP_DEBUG',                 false );
+    define( 'WP_DEBUG_DISPLAY',         false );
+    define( 'WP_DEBUG_LOG',             false );
+<% else %>
+    define( 'WP_DEBUG',                 true );
+    define( 'WP_DEBUG_DISPLAY',         false );
+    define( 'WP_DEBUG_LOG',             true );
+<% end %>
+
+define( 'WPLANG',                       '' );
+
+if (!defined('ABSPATH')) {
+    define( 'ABSPATH',                  dirname(__FILE__) . '/wp/');
+}
+
+require_once(ABSPATH . 'wp-settings.php');
+
+<% if @wpConstants %>
+    include_once(ABSPATH . 'content/wp-constants.php');
+<% end %>
